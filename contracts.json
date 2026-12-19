@@ -1,0 +1,481 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "service": "VoiceTrace RCA API",
+  "description": "Shared API contract between FastAPI backend (/backend) and Next.js analyst workbench (/frontend).",
+  "endpoints": {
+    "GET /api/tickets": {
+      "method": "GET",
+      "path": "/api/tickets",
+      "description": "List support tickets with client metadata, optionally filtered by status, priority, client_id, or search query.",
+      "query_params": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["open", "investigating", "escalated", "resolved"] },
+          "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3"] },
+          "client_id": { "type": "string" },
+          "search": { "type": "string" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 },
+          "offset": { "type": "integer", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["tickets", "total"],
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "client_id",
+                "client_name",
+                "call_id",
+                "subject",
+                "description",
+                "priority",
+                "status",
+                "reported_at",
+                "assigned_to"
+              ],
+              "properties": {
+                "id": { "type": "string" },
+                "client_id": { "type": "string" },
+                "client_name": { "type": "string" },
+                "call_id": { "type": ["string", "null"] },
+                "subject": { "type": "string" },
+                "description": { "type": "string" },
+                "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3"] },
+                "status": { "type": "string", "enum": ["open", "investigating", "escalated", "resolved"] },
+                "reported_at": { "type": "string", "format": "date-time" },
+                "assigned_to": { "type": "string" },
+                "rca_summary": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "error_responses": {
+        "400": { "detail": "Invalid filter parameter" }
+      }
+    },
+    "GET /api/calls/{id}": {
+      "method": "GET",
+      "path": "/api/calls/{id}",
+      "description": "Fetch complete call trace including agent config, turn-by-turn pipeline latencies/transcripts/logs, webhook deliveries, latency summary, and linked tickets.",
+      "path_params": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["call", "agent", "turns", "webhooks", "latency_summary", "related_tickets"],
+        "properties": {
+          "call": {
+            "type": "object",
+            "required": [
+              "id",
+              "client_id",
+              "client_name",
+              "agent_id",
+              "agent_name",
+              "agent_version",
+              "use_case",
+              "customer_name",
+              "customer_phone",
+              "direction",
+              "language",
+              "status",
+              "outcome",
+              "hangup_reason",
+              "error_code",
+              "started_at",
+              "ended_at",
+              "duration_ms",
+              "metadata"
+            ],
+            "properties": {
+              "id": { "type": "string" },
+              "client_id": { "type": "string" },
+              "client_name": { "type": "string" },
+              "agent_id": { "type": "string" },
+              "agent_name": { "type": "string" },
+              "agent_version": { "type": "string" },
+              "use_case": { "type": "string", "enum": ["collections", "support", "sales"] },
+              "customer_name": { "type": "string" },
+              "customer_phone": { "type": "string" },
+              "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+              "language": { "type": "string", "enum": ["en", "hinglish"] },
+              "status": { "type": "string", "enum": ["completed", "dropped", "failed", "escalated"] },
+              "outcome": { "type": "string" },
+              "hangup_reason": { "type": "string" },
+              "error_code": { "type": ["string", "null"] },
+              "started_at": { "type": "string", "format": "date-time" },
+              "ended_at": { "type": "string", "format": "date-time" },
+              "duration_ms": { "type": "integer", "minimum": 0 },
+              "metadata": { "type": "object" }
+            }
+          },
+          "agent": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "version",
+              "use_case",
+              "language_mode",
+              "system_prompt",
+              "asr_provider",
+              "llm_model",
+              "tts_provider",
+              "tts_timeout_ms"
+            ],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "version": { "type": "string" },
+              "use_case": { "type": "string", "enum": ["collections", "support", "sales"] },
+              "language_mode": { "type": "string", "enum": ["en", "hinglish", "multilingual"] },
+              "system_prompt": { "type": "string" },
+              "asr_provider": { "type": "string" },
+              "llm_model": { "type": "string" },
+              "tts_provider": { "type": "string" },
+              "tts_timeout_ms": { "type": "integer" }
+            }
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "call_id",
+                "turn_index",
+                "speaker",
+                "language_detected",
+                "transcript",
+                "telephony_ms",
+                "asr_ms",
+                "llm_ms",
+                "tts_ms",
+                "total_turn_ms",
+                "log_line",
+                "created_at"
+              ],
+              "properties": {
+                "id": { "type": "string" },
+                "call_id": { "type": "string" },
+                "turn_index": { "type": "integer" },
+                "speaker": { "type": "string", "enum": ["agent", "user", "system"] },
+                "language_detected": { "type": "string", "enum": ["en", "hi", "hinglish"] },
+                "transcript": { "type": "string" },
+                "expected_intent": { "type": ["string", "null"] },
+                "telephony_ms": { "type": "integer" },
+                "asr_ms": { "type": "integer" },
+                "llm_ms": { "type": "integer" },
+                "tts_ms": { "type": "integer" },
+                "total_turn_ms": { "type": "integer" },
+                "tool_name": { "type": ["string", "null"] },
+                "tool_args": { "type": ["object", "null"] },
+                "tool_result": { "type": ["object", "null"] },
+                "error_code": { "type": ["string", "null"] },
+                "log_line": { "type": "string" },
+                "created_at": { "type": "string", "format": "date-time" }
+              }
+            }
+          },
+          "webhooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "call_id",
+                "client_id",
+                "event_type",
+                "target_url",
+                "headers",
+                "payload_raw",
+                "payload_valid_json",
+                "status_code",
+                "response_body",
+                "latency_ms",
+                "retries",
+                "created_at"
+              ],
+              "properties": {
+                "id": { "type": "string" },
+                "call_id": { "type": "string" },
+                "client_id": { "type": "string" },
+                "event_type": { "type": "string" },
+                "target_url": { "type": "string" },
+                "headers": { "type": "object" },
+                "payload_raw": { "type": "string" },
+                "payload_valid_json": { "type": "boolean" },
+                "status_code": { "type": "integer" },
+                "response_body": { "type": "string" },
+                "latency_ms": { "type": "integer" },
+                "retries": { "type": "integer" },
+                "created_at": { "type": "string", "format": "date-time" }
+              }
+            }
+          },
+          "latency_summary": {
+            "type": "object",
+            "required": [
+              "avg_telephony_ms",
+              "avg_asr_ms",
+              "avg_llm_ms",
+              "avg_tts_ms",
+              "max_tts_ms",
+              "p95_turn_ms"
+            ],
+            "properties": {
+              "avg_telephony_ms": { "type": "number" },
+              "avg_asr_ms": { "type": "number" },
+              "avg_llm_ms": { "type": "number" },
+              "avg_tts_ms": { "type": "number" },
+              "max_tts_ms": { "type": "integer" },
+              "p95_turn_ms": { "type": "number" }
+            }
+          },
+          "related_tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "subject", "priority", "status"],
+              "properties": {
+                "id": { "type": "string" },
+                "subject": { "type": "string" },
+                "priority": { "type": "string" },
+                "status": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "error_responses": {
+        "404": { "detail": "Call not found" }
+      }
+    },
+    "POST /api/sql/query": {
+      "method": "POST",
+      "path": "/api/sql/query",
+      "description": "Execute a read-only SQLite SELECT/WITH hypothesis query against voicetrace.db.",
+      "request_schema": {
+        "type": "object",
+        "required": ["sql"],
+        "properties": {
+          "sql": { "type": "string", "minLength": 1 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 200 }
+        },
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["columns", "rows", "row_count", "truncated", "execution_ms"],
+        "properties": {
+          "columns": { "type": "array", "items": { "type": "string" } },
+          "rows": {
+            "type": "array",
+            "items": { "type": "array" }
+          },
+          "row_count": { "type": "integer", "minimum": 0 },
+          "truncated": { "type": "boolean" },
+          "execution_ms": { "type": "number", "minimum": 0 }
+        }
+      },
+      "error_responses": {
+        "400": { "detail": "Only single-statement read-only SELECT or WITH queries are permitted." },
+        "422": { "detail": "SQL syntax or execution error" }
+      }
+    },
+    "POST /api/webhooks/replay": {
+      "method": "POST",
+      "path": "/api/webhooks/replay",
+      "description": "Validate and replay a stored webhook event, optionally patching headers/payload or auto-sanitizing unescaped JSON characters.",
+      "request_schema": {
+        "type": "object",
+        "required": ["webhook_event_id"],
+        "properties": {
+          "webhook_event_id": { "type": "string" },
+          "override_payload_raw": { "type": ["string", "null"] },
+          "override_headers": { "type": ["object", "null"] },
+          "sanitize_json": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "webhook_event_id",
+          "original_status_code",
+          "replay_status_code",
+          "payload_valid_json",
+          "validation_error",
+          "replayed_payload_raw",
+          "simulated_response_body",
+          "latency_ms",
+          "diff_notes"
+        ],
+        "properties": {
+          "webhook_event_id": { "type": "string" },
+          "original_status_code": { "type": "integer" },
+          "replay_status_code": { "type": "integer" },
+          "payload_valid_json": { "type": "boolean" },
+          "validation_error": { "type": ["string", "null"] },
+          "replayed_payload_raw": { "type": "string" },
+          "simulated_response_body": { "type": "string" },
+          "latency_ms": { "type": "integer" },
+          "diff_notes": { "type": "string" }
+        }
+      },
+      "error_responses": {
+        "404": { "detail": "Webhook event not found" }
+      }
+    },
+    "POST /api/sandbox/reproduce": {
+      "method": "POST",
+      "path": "/api/sandbox/reproduce",
+      "description": "Reproduce a failing call turn with optional prompt, ASR transcript, or TTS timeout overrides to verify a fix before shipping.",
+      "request_schema": {
+        "type": "object",
+        "required": ["call_id"],
+        "properties": {
+          "call_id": { "type": "string" },
+          "turn_index": { "type": ["integer", "null"] },
+          "override_system_prompt": { "type": ["string", "null"] },
+          "override_asr_transcript": { "type": ["string", "null"] },
+          "override_tts_timeout_ms": { "type": ["integer", "null"], "minimum": 500, "maximum": 15000 },
+          "override_model": { "type": ["string", "null"] },
+          "simulate_user_message": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["call_id", "mode", "original_outcome", "reproduced_outcome"],
+        "properties": {
+          "call_id": { "type": "string" },
+          "mode": { "type": "string", "enum": ["gemini_live", "deterministic_fallback"] },
+          "original_outcome": {
+            "type": "object",
+            "required": ["transcript", "error_code", "off_script", "tool_call"],
+            "properties": {
+              "transcript": { "type": "string" },
+              "error_code": { "type": ["string", "null"] },
+              "off_script": { "type": "boolean" },
+              "tool_call": { "type": ["object", "null"] }
+            }
+          },
+          "reproduced_outcome": {
+            "type": "object",
+            "required": [
+              "agent_response",
+              "language_detected",
+              "off_script",
+              "tool_call",
+              "estimated_tts_ms",
+              "passed",
+              "notes"
+            ],
+            "properties": {
+              "agent_response": { "type": "string" },
+              "language_detected": { "type": "string", "enum": ["en", "hi", "hinglish"] },
+              "off_script": { "type": "boolean" },
+              "tool_call": { "type": ["object", "null"] },
+              "estimated_tts_ms": { "type": "integer" },
+              "passed": { "type": "boolean" },
+              "notes": { "type": "string" }
+            }
+          }
+        }
+      },
+      "error_responses": {
+        "404": { "detail": "Call or turn not found" }
+      }
+    },
+    "POST /api/rca/generate": {
+      "method": "POST",
+      "path": "/api/rca/generate",
+      "description": "Generate a structured client-facing RCA and engineering escalation brief grounded in call logs, turn latencies, webhooks, and optional SQL evidence.",
+      "request_schema": {
+        "type": "object",
+        "required": ["call_id"],
+        "properties": {
+          "ticket_id": { "type": ["string", "null"] },
+          "call_id": { "type": "string" },
+          "analyst_notes": { "type": ["string", "null"] },
+          "sql_evidence": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "audience": {
+            "type": "string",
+            "enum": ["both", "client", "engineering"],
+            "default": "both"
+          }
+        },
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "call_id",
+          "ticket_id",
+          "mode",
+          "title",
+          "severity",
+          "failing_component",
+          "failing_turn_index",
+          "root_cause",
+          "evidence",
+          "client_rca",
+          "engineering_escalation",
+          "kb_article_slug"
+        ],
+        "properties": {
+          "call_id": { "type": "string" },
+          "ticket_id": { "type": ["string", "null"] },
+          "mode": { "type": "string", "enum": ["gemini_live", "deterministic_fallback"] },
+          "title": { "type": "string" },
+          "severity": { "type": "string", "enum": ["P0", "P1", "P2", "P3"] },
+          "failing_component": {
+            "type": "string",
+            "enum": ["telephony", "asr", "llm", "tts", "tool_call", "webhook", "config"]
+          },
+          "failing_turn_index": { "type": ["integer", "null"] },
+          "root_cause": { "type": "string" },
+          "evidence": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "client_rca": { "type": "string" },
+          "engineering_escalation": {
+            "type": "object",
+            "required": ["summary", "repro_steps", "recommended_fix", "affected_scope"],
+            "properties": {
+              "summary": { "type": "string" },
+              "repro_steps": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "recommended_fix": { "type": "string" },
+              "affected_scope": { "type": "string" }
+            }
+          },
+          "kb_article_slug": { "type": ["string", "null"] }
+        }
+      },
+      "error_responses": {
+        "404": { "detail": "Call or ticket not found" }
+      }
+    }
+  }
+}
